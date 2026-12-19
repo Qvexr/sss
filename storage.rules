@@ -1,0 +1,57 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'saaranshsing999@gmail.com'
+          || request.auth.token.email == 'saaranshsinghs9@gmail.com'
+        );
+    }
+
+    function isValidImageContentType() {
+      return request.resource != null
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Default deny everywhere
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Album cover images
+    match /albums/{albumId}/cover/{fileName} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidImageContentType()
+        && request.resource.size <= 40 * 1024 * 1024;
+      allow delete: if isAdmin();
+    }
+
+    // Uncompressed original photographs (up to 40 MB per original frame)
+    match /albums/{albumId}/{category}/originals/{fileName} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && (category == 'DIGICAM' || category == 'PHONE')
+        && isValidImageContentType()
+        && request.resource.size <= 40 * 1024 * 1024;
+      allow delete: if isAdmin();
+    }
+
+    // Lightweight optimized thumbnails for fast gallery grids
+    match /albums/{albumId}/{category}/thumbs/{fileName} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && (category == 'DIGICAM' || category == 'PHONE')
+        && isValidImageContentType()
+        && request.resource.size <= 2 * 1024 * 1024;
+      allow delete: if isAdmin();
+    }
+  }
+}

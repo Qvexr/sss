@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "Album": {
+      "title": "Album",
+      "description": "Metadata for a photography album in the SUGUMWAH archive. No raw image blobs are stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the album."
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "HTTPS download URL (from Firebase Storage) or app-relative preview asset URL for the album cover."
+        },
+        "coverStoragePath": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Firebase Storage path for deleting or replacing the cover image."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether anonymous visitors may read this album and its photographs."
+        },
+        "digicamCount": {
+          "type": "integer",
+          "description": "Count of photographs in the DIGICAM category."
+        },
+        "phoneCount": {
+          "type": "integer",
+          "description": "Count of photographs in the PHONE category."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who created the album (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the album was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the album was last updated."
+        }
+      },
+      "required": [
+        "name",
+        "coverUrl",
+        "published",
+        "digicamCount",
+        "phoneCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Photo": {
+      "title": "Photo",
+      "description": "Metadata and Firebase Storage references for a single photograph belonging to an album.",
+      "type": "object",
+      "properties": {
+        "albumId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent album document ID (immutable)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["DIGICAM", "PHONE"],
+          "description": "Camera category inside the album."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display caption or filename derived without extension."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "HTTPS download URL for the optimized grid thumbnail."
+        },
+        "thumbnailStoragePath": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Firebase Storage path for the thumbnail image."
+        },
+        "originalUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "HTTPS download URL for the uncompressed original photograph."
+        },
+        "originalStoragePath": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Firebase Storage path for the uncompressed original photograph."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Natural pixel width of the original photograph."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Natural pixel height of the original photograph."
+        },
+        "originalSizeBytes": {
+          "type": "integer",
+          "description": "Byte size of the untouched original file."
+        },
+        "originalMimeType": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "MIME type of the untouched original file."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Mirrors parent album published state to enforce secure list queries."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who uploaded the photograph (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the photograph was added (immutable)."
+        }
+      },
+      "required": [
+        "albumId",
+        "category",
+        "title",
+        "thumbnailUrl",
+        "originalUrl",
+        "published",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Server-managed allowlist record granting administrator privileges. Client writes are denied.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Verified administrator email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role marker."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/Album" },
+      "description": "Top-level albums collection. Visitors can read only published albums; admins can read and manage all albums."
+    },
+    "/albums/{albumId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/Photo" },
+      "description": "Photographs inside an album, partitioned by category ('DIGICAM' or 'PHONE'). Visitors can read only published photographs inside published albums."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Read-own/admin-only registry of authorized administrators. All client writes are forbidden."
+    }
+  }
+}

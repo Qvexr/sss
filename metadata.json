@@ -1,0 +1,8 @@
+{
+  "name": "Remix SUGUMWAH",
+  "description": "A simple, private-feeling shared photography archive for two people.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
