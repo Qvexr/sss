@@ -1,0 +1,110 @@
+/* Sugumwah Private Two-Account Messenger styling */
+
+.messenger-quote {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  text-wrap: balance;
+}
+
+.messenger-card {
+  border: 2px solid #023e8a;
+  background-color: #ffffff;
+  box-shadow: 4px 4px 0 #023e8a;
+}
+
+.messenger-account-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 12px;
+  border: 2px solid #023e8a;
+  background-color: #f2fbfe;
+  color: #023e8a;
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.messenger-account-btn:hover {
+  background-color: #ade8f4;
+}
+
+.messenger-account-btn.is-selected {
+  background-color: #023e8a;
+  color: #f2fbfe;
+  box-shadow: 3px 3px 0 #00b4d8;
+}
+
+.messenger-stream {
+  height: min(56vh, 520px);
+  overflow-y: auto;
+  background-color: #f2fbfe;
+  background-image: radial-gradient(rgba(2, 62, 138, 0.1) 1px, transparent 1px);
+  background-size: 18px 18px;
+  padding: 16px;
+}
+
+.msg-bubble {
+  max-width: min(82%, 460px);
+  padding: 9px 12px;
+  border: 1.5px solid #023e8a;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.msg-bubble-mine {
+  background-color: #023e8a;
+  color: #f2fbfe;
+  box-shadow: 3px 3px 0 #00b4d8;
+}
+
+.msg-bubble-theirs {
+  background-color: #ade8f4;
+  color: #023e8a;
+  box-shadow: 3px 3px 0 rgba(2, 62, 138, 0.22);
+}
+
+.msg-bubble-deleted {
+  background-color: transparent;
+  color: #023e8a;
+  opacity: 0.55;
+  border: 1px dashed #023e8a;
+  font-style: italic;
+  box-shadow: none;
+}
+
+.msg-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.msg-emoji-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  font-size: 18px;
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.msg-emoji-btn:hover {
+  background-color: #ade8f4;
+  border-color: #023e8a;
+}
+
+.msg-presence-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #023e8a;
+  flex-shrink: 0;
+}
+
+.msg-presence-dot.is-online {
+  background-color: #00b4d8;
+}
+
+.msg-presence-dot.is-offline {
+  background-color: #ade8f4;
+}

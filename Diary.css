@@ -1,0 +1,290 @@
+/* Minecraft Book & Quill inspired diary styling */
+
+.diary-shell {
+  width: 100%;
+}
+
+.diary-quote {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  text-wrap: balance;
+}
+
+/* Pixel-beveled wooden/leather Minecraft book binding */
+.mc-book-frame {
+  position: relative;
+  background-color: #6f4828;
+  padding: 10px;
+  border: 3px solid #2b190b;
+  box-shadow:
+    inset 3px 3px 0 #9b6b41,
+    inset -3px -3px 0 #4a2d15,
+    6px 6px 0 rgba(2, 62, 138, 0.22);
+}
+
+@media (min-width: 768px) {
+  .mc-book-frame {
+    padding: 14px;
+  }
+}
+
+/* Open spread container */
+.mc-book-spread {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  perspective: 1400px;
+  background-color: #d6c396;
+  border: 2px solid #3c2411;
+}
+
+@media (min-width: 900px) {
+  .mc-book-spread.is-spread {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Parchment page surface matching Book & Quill tone */
+.mc-page {
+  position: relative;
+  background-color: #f3e8ca;
+  background-image:
+    radial-gradient(rgba(120, 86, 40, 0.09) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(168, 128, 70, 0.08) 0%, rgba(255, 248, 226, 0.25) 15%, rgba(255, 248, 226, 0.2) 85%, rgba(145, 108, 56, 0.14) 100%);
+  background-size: 16px 16px, 100% 100%;
+  padding: 20px 22px 18px;
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #24180d;
+  border: 1px solid #c5b082;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 900px) {
+  .mc-page-left {
+    box-shadow: inset -14px 0 18px -12px rgba(74, 45, 21, 0.35);
+    border-right: 2px solid #9e8352;
+  }
+
+  .mc-page-right {
+    box-shadow: inset 14px 0 18px -12px rgba(74, 45, 21, 0.35);
+    border-left: 1px solid #c5b082;
+  }
+}
+
+/* Subtle decorative inner border like a stitched journal leaf */
+.mc-page::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(111, 72, 40, 0.22);
+  pointer-events: none;
+}
+
+/* Page turning animations (compositor-only transform & opacity) */
+.mc-page.turn-next {
+  animation: mc-flip-next 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mc-page.turn-prev {
+  animation: mc-flip-prev 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mc-flip-next {
+  0% {
+    opacity: 0.45;
+    transform: rotateY(14deg) translateX(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) translateX(0);
+  }
+}
+
+@keyframes mc-flip-prev {
+  0% {
+    opacity: 0.45;
+    transform: rotateY(-14deg) translateX(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) translateX(0);
+  }
+}
+
+.mc-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 19px;
+  color: #6a4d2c;
+  margin-bottom: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.mc-page-textarea {
+  width: 100%;
+  flex: 1;
+  min-height: 330px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 23px;
+  line-height: 1.32;
+  letter-spacing: 0.015em;
+  color: #1f160d;
+  caret-color: #1f160d;
+  position: relative;
+  z-index: 1;
+  /* faint horizontal ruling matching a handwritten book page */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.32em - 1px),
+    rgba(130, 98, 56, 0.14) calc(1.32em - 1px),
+    rgba(130, 98, 56, 0.14) 1.32em
+  );
+  background-attachment: local;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.mc-page-textarea::placeholder {
+  color: rgba(106, 77, 44, 0.45);
+}
+
+.mc-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  margin-top: 8px;
+  border-top: 1px dashed rgba(111, 72, 40, 0.3);
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 18px;
+  color: #6a4d2c;
+  position: relative;
+  z-index: 1;
+}
+
+/* Minecraft-styled pixel button */
+.mc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 20px;
+  line-height: 1;
+  background-color: #c6b793;
+  color: #1f160d;
+  border: 2px solid #2b190b;
+  box-shadow:
+    inset 2px 2px 0 #ebe1c6,
+    inset -2px -2px 0 #8d7c59;
+  transition: transform 100ms ease, background-color 120ms ease;
+  white-space: nowrap;
+}
+
+.mc-btn:hover:not(:disabled) {
+  background-color: #d6c8a6;
+}
+
+.mc-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 2px 2px 0 #8d7c59,
+    inset -2px -2px 0 #ebe1c6;
+}
+
+.mc-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.mc-btn-primary {
+  background-color: #6e8f48;
+  color: #f9f6ea;
+  box-shadow:
+    inset 2px 2px 0 #94b868,
+    inset -2px -2px 0 #47602b;
+}
+
+.mc-btn-primary:hover:not(:disabled) {
+  background-color: #7da054;
+}
+
+.mc-btn-danger {
+  background-color: #a94438;
+  color: #f9f6ea;
+  box-shadow:
+    inset 2px 2px 0 #cd6a5e,
+    inset -2px -2px 0 #6e2920;
+}
+
+.mc-btn-danger:hover:not(:disabled) {
+  background-color: #bd5043;
+}
+
+/* Title & date inputs integrated into parchment header */
+.mc-title-input {
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 28px;
+  line-height: 1.1;
+  background: transparent;
+  border: none;
+  border-bottom: 2px dashed rgba(111, 72, 40, 0.35);
+  color: #1f160d;
+  outline: none;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.mc-title-input:focus {
+  border-bottom-color: #4a2d15;
+}
+
+.mc-date-input {
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 20px;
+  background: transparent;
+  border: 1px solid rgba(111, 72, 40, 0.35);
+  color: #4a2d15;
+  padding: 2px 6px;
+  outline: none;
+}
+
+/* Entry shelf list */
+.diary-shelf-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid #023e8a;
+  background-color: #f2fbfe;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.diary-shelf-item:hover {
+  background-color: #ade8f4;
+}
+
+.diary-shelf-item.is-active {
+  background-color: #ade8f4;
+  border-color: #023e8a;
+  box-shadow: 3px 3px 0 #023e8a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-page.turn-next,
+  .mc-page.turn-prev {
+    animation: none;
+  }
+}

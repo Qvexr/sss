@@ -1,0 +1,20 @@
+name = "sugumwah"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sugumwah-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Set secrets via CLI (never commit values here):
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put SESSION_SECRET
+# Optional variable override if you ever need a different username:
+[vars]
+ADMIN_USERNAME = "sugumwah"
