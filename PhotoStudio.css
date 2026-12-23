@@ -1,0 +1,92 @@
+/* Sugumwah Photo Studio styling */
+
+.studio-tab {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 2px solid #023e8a;
+  background-color: #ffffff;
+  color: #023e8a;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.studio-tab:hover {
+  background-color: #ade8f4;
+}
+
+.studio-tab.is-active {
+  background-color: #023e8a;
+  color: #f2fbfe;
+}
+
+.studio-panel {
+  border: 2px solid #023e8a;
+  background-color: #ffffff;
+  color: #023e8a;
+  padding: 16px;
+}
+
+.studio-stage {
+  border: 2px solid #023e8a;
+  background-color: #e4f5fc;
+  background-image:
+    linear-gradient(45deg, rgba(2, 62, 138, 0.05) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(2, 62, 138, 0.05) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(2, 62, 138, 0.05) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(2, 62, 138, 0.05) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  min-height: 440px;
+  overflow: hidden;
+}
+
+.studio-canvas {
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+  display: block;
+  touch-action: none;
+}
+
+.studio-slider {
+  width: 100%;
+  accent-color: #00b4d8;
+  cursor: pointer;
+}
+
+.studio-swatch {
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid #023e8a;
+  flex-shrink: 0;
+  transition: transform 120ms ease;
+}
+
+.studio-swatch.is-active {
+  outline: 2px solid #00b4d8;
+  outline-offset: 2px;
+}
+
+.studio-chip-btn {
+  border: 1px solid #023e8a;
+  background-color: #f2fbfe;
+  color: #023e8a;
+  padding: 5px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.studio-chip-btn:hover {
+  background-color: #ade8f4;
+}
+
+.studio-chip-btn.is-active {
+  background-color: #023e8a;
+  color: #f2fbfe;
+}

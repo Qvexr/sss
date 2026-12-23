@@ -1,0 +1,39 @@
+SUGUMWAH - PRE-DEPLOY CHECKLIST
+
+1. IMPORTANT: wrangler.toml in this archive contains the literal placeholder
+   REPLACE_WITH_YOUR_D1_DATABASE_ID. This archive does not contain your real
+   production D1 database ID, and it must not be guessed or invented.
+
+   Before deploying, restore the database_id from your existing working
+   wrangler.toml / Cloudflare D1 dashboard. Keep database_name = "sugumwah-db"
+   and binding = "DB" unless your existing production configuration says otherwise.
+   Do not deploy while the placeholder remains.
+
+2. Website Studio preview:
+   - The Spotify preview now embeds the real playlist iframe instead of showing
+     a text-only placeholder.
+   - Diary and Messaging preview render their existing app components.
+   - Homepage and Gallery preview currently reproduce their page layout; they are
+     not a shared rendering of the exact App.tsx route components. Treat the
+     preview as a close visual preview, not a pixel-perfect guarantee.
+
+3. Database:
+   - Apply migration_004_studio_assets.sql only after backing up D1.
+   - The migration creates studio_assets and studio_presets with IF NOT EXISTS.
+   - Do not rerun schema.sql against a populated production database as a reset.
+
+4. Verification:
+   - A full production build / TypeScript check could not be completed in this
+     environment because npm dependency installation timed out.
+   - Run locally before deployment:
+       npm install
+       npm run lint
+       npm run build
+   - Resolve any errors before deploying.
+
+5. Existing functionality:
+   - Keep your existing secrets and Cloudflare settings.
+   - Do not replace wrangler.toml with an archive copy until its D1 ID has been
+     restored from your real configuration.
+   - Test Gallery, Diary, Messaging, Spotify, Photo Studio and admin login after
+     deployment.

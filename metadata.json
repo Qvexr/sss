@@ -1,8 +1,6 @@
 {
-  "name": "Remix SUGUMWAH",
-  "description": "A simple, private-feeling shared photography archive for two people.",
+  "name": "Sugumwah",
+  "description": "A small personal internet with a photography archive, photo studio, Minecraft-inspired diary, and private messaging.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

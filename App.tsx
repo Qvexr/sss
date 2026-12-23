@@ -1,654 +1,906 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { AdminDashboardView } from './AdminDashboardView';
-import { AdminLoginView } from './AdminLoginView';
-import { AlbumView } from './AlbumView';
-import { HomeView } from './HomeView';
-import { Lightbox } from './Lightbox';
-import { SEED_ALBUMS } from './seedAlbums';
-import {
-  auth,
-  googleProvider,
-  isPermissionOrRulesError,
-  testConnection,
-} from './firebase';
-import {
-  addCloudPhotoUrls,
-  checkIsAdmin,
-  createCloudAlbum,
-  deleteCloudAlbum,
-  deleteCloudPhoto,
-  fetchCloudAlbums,
-  migrateLocalAlbumsToCloud,
-  renameCloudAlbum,
-  setCloudAlbumCoverFromUrl,
-  uploadCloudAlbumCover,
-  uploadCloudPhotos,
-} from './firebaseArchive';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Camera, MessageCircle, Sliders, X } from 'lucide-react';
+import { fetchPublicAlbum, fetchPublicArchive, fetchPublicStudio } from './api.ts';
+import Admin from './Admin.tsx';
+import Diary from './Diary.tsx';
+import Messenger from './Messenger.tsx';
+import PhotoStudio from './PhotoStudio.tsx';
+import SiteOverlays from './SiteOverlays.tsx';
 import type {
-  AdminSession,
-  Album,
-  AppView,
-  DataSourceMode,
+  AlbumDetail,
+  AlbumSummary,
+  Photo,
   PhotoCategory,
-  PhotoItem,
-  SiteSettings,
-} from './archiveTypes';
-import {
-  DAY_ONE_ALBUM_ID,
-  DEFAULT_COVER_FALLBACK,
-  ZEROTH_ALBUM_ID,
-  addPhotosToAlbumRecord,
-  createAlbumRecord,
-  createPhotoFromUrl,
-  deleteAlbumRecord,
-  deletePhotoFromAlbumRecord,
-  detectAlbumIdFromPhotoName,
-  generateId,
-  loadArchiveFromStorage,
-  loadLocalArchive,
-  renameAlbumRecord,
-  saveArchiveToStorage,
-  titleFromImageUrl,
-  updateAlbumCoverRecord,
-} from './archive';
-import { stripFileExtension } from './imageProcessing';
-import { loadSiteSettings, saveSiteSettings } from './siteContent';
+  StudioConfig,
+  StudioScope,
+} from './types.ts';
+import { isSafeHttpUrl } from './urls.ts';
 
-interface LightboxState {
-  albumName: string;
-  categoryLabel: string;
-  photos: PhotoItem[];
-  index: number;
+type Route =
+  | { view: 'home' }
+  | { view: 'gallery' }
+  | { view: 'album'; slug: string }
+  | { view: 'studio' }
+  | { view: 'diary' }
+  | { view: 'messages' }
+  | { view: 'admin' };
+
+function parseRoute(pathname: string): Route {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/admin') return { view: 'admin' };
+  if (clean === '/gallery') return { view: 'gallery' };
+  if (clean === '/studio') return { view: 'studio' };
+  if (clean === '/diary') return { view: 'diary' };
+  if (clean === '/messages') return { view: 'messages' };
+  const match = clean.match(/^\/album\/([^/]+)$/);
+  if (match) {
+    try {
+      return { view: 'album', slug: decodeURIComponent(match[1]) };
+    } catch {
+      return { view: 'album', slug: match[1] };
+    }
+  }
+  return { view: 'home' };
 }
 
-const EMPTY_SESSION: AdminSession = {
-  authenticated: false,
-  isAuthorizedAdmin: false,
-  uid: '',
-  email: '',
-  displayName: '',
-  emailVerified: false,
-};
+function SafeImage({
+  src,
+  alt,
+  className,
+  placeholderLabel,
+  loading = 'lazy',
+}: {
+  src: string;
+  alt: string;
+  className: string;
+  placeholderLabel: string;
+  loading?: 'lazy' | 'eager';
+}) {
+  const [failed, setFailed] = useState(false);
+  const safe = isSafeHttpUrl(src);
 
-const PLACEHOLDER_COVERS = new Set([
-  '/cover_monsoon_goa_1797699900321.jpg',
-  '/cover_kyoto_quiet_1797699900479.jpg',
-  '/cover_sunday_mornings_1797699900420.jpg',
-  '',
-]);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
-/** Compress phone image lightly ONLY for localStorage fallback mode when Firebase isn't connected. */
-function fileToCompactDataUrl(file: File, maxDim = 1280, quality = 0.82): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-        const width = Math.max(1, Math.round(img.naturalWidth * ratio));
-        const height = Math.max(1, Math.round(img.naturalHeight * ratio));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          reject(new Error('Canvas unavailable'));
-          return;
+  if (!src || !safe || failed) {
+    return (
+      <div
+        className="flex min-h-[140px] w-full flex-col items-center justify-center border border-[#023e8a]/50 bg-[#ade8f4]/30 p-4 text-center text-xs text-[#023e8a]/80"
+        role="img"
+        aria-label={alt}
+      >
+        <span>[{!src ? 'no image url' : !safe ? 'invalid url' : 'image failed to load'}]</span>
+        <span className="mt-1 break-all text-[11px] text-[#023e8a]/65">{placeholderLabel}</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}
+
+function SpotifyPlayerBar({ embedUrl }: { embedUrl: string | null }) {
+  if (!embedUrl || !isSafeHttpUrl(embedUrl)) return null;
+  return (
+    <div
+      className="fixed right-0 bottom-0 left-0 z-40 border-t-2 border-[#023e8a] bg-[#ade8f4] px-2 py-1.5"
+      aria-label="Spotify playlist player"
+    >
+      <div className="mx-auto max-w-5xl">
+        <iframe
+          title="Sugumwah Spotify Playlist"
+          src={embedUrl}
+          width="100%"
+          height="80"
+          frameBorder="0"
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+          className="block w-full bg-[#023e8a]"
+        />
+      </div>
+    </div>
+  );
+}
+
+function Lightbox({
+  photos,
+  index,
+  onClose,
+  onPrev,
+  onNext,
+}: {
+  photos: Photo[];
+  index: number;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const touchStartX = useRef<number | null>(null);
+  const current = photos[index];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') onPrev();
+      else if (e.key === 'ArrowRight') onNext();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose, onPrev, onNext]);
+
+  if (!current) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-[#023e8a]/95 text-[#f2fbfe]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo viewer"
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        const delta = endX - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(delta) >= 45) {
+          if (delta > 0) onPrev();
+          else onNext();
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        URL.revokeObjectURL(objectUrl);
-        resolve(dataUrl);
-      } catch (err) {
-        URL.revokeObjectURL(objectUrl);
-        reject(err);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Could not read image file.'));
-      reader.readAsDataURL(file);
-    };
-    img.src = objectUrl;
-  });
+      }}
+    >
+      <div className="flex items-center justify-between border-b border-[#ade8f4]/40 px-3 py-2 text-xs">
+        <div className="flex items-center gap-3">
+          <span>{current.category}</span>
+          <span>
+            {index + 1} / {photos.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="border border-[#ade8f4] px-2.5 py-1 text-xs hover:bg-[#ade8f4] hover:text-[#023e8a]"
+        >
+          close [esc]
+        </button>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1 items-center justify-center p-3 sm:p-6">
+        <div className="flex max-h-full max-w-full flex-col items-center justify-center">
+          <SafeImage
+            src={current.imageUrl}
+            alt={current.caption || `${current.category} photo ${index + 1}`}
+            placeholderLabel="check image url in admin"
+            loading="eager"
+            className="max-h-[75vh] max-w-full object-contain"
+          />
+          {current.caption && (
+            <p className="mt-2 max-w-xl text-center text-xs text-[#ade8f4]">{current.caption}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-[#ade8f4]/40 px-3 py-2 text-xs">
+        <button
+          type="button"
+          onClick={onPrev}
+          disabled={photos.length <= 1}
+          className="border border-[#ade8f4] px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-[#ade8f4] hover:text-[#023e8a]"
+        >
+          &larr; prev
+        </button>
+        <span className="text-[11px] text-[#ade8f4]/80">arrow keys or swipe</span>
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={photos.length <= 1}
+          className="border border-[#ade8f4] px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-[#ade8f4] hover:text-[#023e8a]"
+        >
+          next &rarr;
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PetCorner({
+  name,
+  src,
+  side,
+  bottomOffsetClass,
+  onClick,
+}: {
+  name: 'Arlene' | 'Tiki';
+  src: string;
+  side: 'left' | 'right';
+  bottomOffsetClass: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={name}
+      title={name}
+      className={`pet-companion fixed z-30 flex flex-col items-center gap-1 focus-visible:outline-2 focus-visible:outline-[#023e8a] ${
+        side === 'left' ? 'left-3 sm:left-6' : 'right-3 sm:right-6'
+      } ${bottomOffsetClass}`}
+    >
+      <img
+        src={src}
+        alt={name}
+        className="pixelated h-16 w-16 object-contain drop-shadow-[0_2px_0_rgba(2,62,138,0.22)] sm:h-20 sm:w-20"
+      />
+      <span className="font-pixel text-base leading-none text-[#023e8a]">{name}</span>
+    </button>
+  );
 }
 
 export default function App() {
-  const [albums, setAlbums] = useState<Album[]>(() => loadArchiveFromStorage(SEED_ALBUMS));
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => loadSiteSettings());
-  const [dataMode, setDataMode] = useState<DataSourceMode>('local-preview');
-  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [adminSession, setAdminSession] = useState<AdminSession>(EMPTY_SESSION);
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const [albums, setAlbums] = useState<AlbumSummary[]>([]);
+  const [spotifyEmbedUrl, setSpotifyEmbedUrl] = useState<string | null>(null);
+  const [loadingArchive, setLoadingArchive] = useState(true);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
 
-  const [view, setView] = useState<AppView>('home');
-  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+  const [activeAlbum, setActiveAlbum] = useState<AlbumDetail | null>(null);
+  const [loadingAlbum, setLoadingAlbum] = useState(false);
+  const [albumError, setAlbumError] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<PhotoCategory>('DIGICAM');
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  useEffect(() => {
-    void testConnection();
-  }, []);
+  const [studioPhotos, setStudioPhotos] = useState<Photo[]>([]);
+  const [studioConfigs, setStudioConfigs] = useState<Record<StudioScope, StudioConfig> | null>(
+    null
+  );
+  const [petPopup, setPetPopup] = useState<'Arlene' | 'Tiki' | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        setAdminSession(EMPTY_SESSION);
-        setAuthReady(true);
-        return;
-      }
-      const isAuthorized = await checkIsAdmin(user.uid, user.email, user.emailVerified);
-      setAdminSession({
-        authenticated: true,
-        isAuthorizedAdmin: isAuthorized,
-        uid: user.uid,
-        email: user.email ?? '',
-        displayName: user.displayName ?? '',
-        emailVerified: user.emailVerified,
-      });
-      setAuthReady(true);
-    });
-    return unsubscribe;
-  }, []);
+  const route = useMemo(() => parseRoute(pathname), [pathname]);
 
-  useEffect(() => {
-    if (siteSettings.homeTitle.trim()) {
-      document.title = siteSettings.homeTitle.trim();
+  const navigate = useCallback((nextPath: string) => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
     }
-  }, [siteSettings.homeTitle]);
+    setPathname(nextPath);
+    setLightboxIndex(null);
+    setPetPopup(null);
+    window.scrollTo(0, 0);
+  }, []);
 
-  const refreshAlbums = useCallback(async (includeUnpublished: boolean) => {
+  useEffect(() => {
+    const onPopState = () => {
+      setPathname(window.location.pathname);
+      setLightboxIndex(null);
+      setPetPopup(null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!petPopup) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPetPopup(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [petPopup]);
+
+  const loadArchive = useCallback(async () => {
+    setLoadingArchive(true);
+    setArchiveError(null);
     try {
-      const cloudAlbums = await fetchCloudAlbums(includeUnpublished);
-      setDataMode('cloud');
-      if (cloudAlbums.length > 0) {
-        setAlbums(cloudAlbums);
-        setCloudNotice(null);
-      } else {
-        setAlbums(SEED_ALBUMS);
-        setCloudNotice(
-          includeUnpublished
-            ? 'cloud connected — add photos to "day one" and "zeroth" below, or click sync to cloud.'
-            : null
-        );
-      }
-    } catch (error) {
-      if (isPermissionOrRulesError(error)) {
-        setDataMode('local-preview');
-        setCloudNotice(
-          'changes are saving right in this browser for now (you can upload photos from your phone or paste URLs immediately).'
-        );
-        setAlbums(loadArchiveFromStorage(SEED_ALBUMS));
-      } else {
-        console.error('Failed loading albums from Firestore:', error);
-      }
+      const data = await fetchPublicArchive();
+      setAlbums(data.albums);
+      setSpotifyEmbedUrl(data.spotifyEmbedUrl);
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to load archive.');
+    } finally {
+      setLoadingArchive(false);
+    }
+  }, []);
+
+  const loadStudio = useCallback(async () => {
+    try {
+      const data = await fetchPublicStudio();
+      setStudioConfigs(data.configs);
+    } catch {
+      // Non-fatal: site remains usable even if studio migration isn't applied yet
     }
   }, []);
 
   useEffect(() => {
-    if (!authReady) return;
-    void refreshAlbums(adminSession.isAuthorizedAdmin);
-  }, [authReady, adminSession.isAuthorizedAdmin, refreshAlbums]);
+    void loadArchive();
+    void loadStudio();
+  }, [loadArchive, loadStudio]);
 
-  const persistLocalAlbums = useCallback((next: Album[]) => {
-    setAlbums(next);
-    const res = saveArchiveToStorage(next);
-    if (!res.ok) {
-      throw new Error(res.error || 'Could not save albums.');
+  useEffect(() => {
+    if (route.view !== 'album') {
+      setActiveAlbum(null);
+      setAlbumError(null);
+      return;
     }
-  }, []);
 
-  const activeAlbum = useMemo(
-    () => albums.find((album) => album.id === selectedAlbumId) ?? null,
-    [albums, selectedAlbumId]
-  );
+    let cancelled = false;
+    setLoadingAlbum(true);
+    setAlbumError(null);
+    setLightboxIndex(null);
 
-  const visibleAlbums = useMemo(
-    () => (adminSession.isAuthorizedAdmin ? albums : albums.filter((a) => a.published)),
-    [adminSession.isAuthorizedAdmin, albums]
-  );
-
-  const localArchiveCandidate = useMemo(() => {
-    return loadLocalArchive() ?? SEED_ALBUMS;
-  }, []);
-
-  const handleNavigate = useCallback((nextView: AppView) => {
-    setView(nextView);
-    setLightbox(null);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  const handleOpenAlbum = useCallback((albumId: string) => {
-    setSelectedAlbumId(albumId);
-    setView('album');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  const handleOpenPhoto = useCallback(
-    (photos: PhotoItem[], index: number, label: string) => {
-      if (!activeAlbum) return;
-      setLightbox({
-        albumName: activeAlbum.name,
-        categoryLabel: label,
-        photos,
-        index,
+    fetchPublicAlbum(route.slug)
+      .then((detail) => {
+        if (cancelled) return;
+        setActiveAlbum(detail);
+        const hasDigicam = detail.photos.some((p) => p.category === 'DIGICAM');
+        const hasPhone = detail.photos.some((p) => p.category === 'PHONE');
+        setSelectedCategory(hasDigicam || !hasPhone ? 'DIGICAM' : 'PHONE');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setActiveAlbum(null);
+        setAlbumError(err instanceof Error ? err.message : 'Album not found.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAlbum(false);
       });
-    },
-    [activeAlbum]
-  );
 
-  const handleSaveSiteSettings = useCallback((next: SiteSettings) => {
-    const res = saveSiteSettings(next);
-    if (res.ok) setSiteSettings(next);
-    return res;
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
 
-  const handleGoogleSignIn = useCallback(async () => {
-    await signInWithPopup(auth, googleProvider);
-  }, []);
-
-  const handleSignOut = useCallback(async () => {
-    await signOut(auth);
-    setView('home');
-  }, []);
-
-  const handleCreateAlbum = useCallback(
-    async (name: string): Promise<string> => {
-      if (dataMode === 'cloud') {
-        const created = await createCloudAlbum({
-          name,
-          coverUrl: DEFAULT_COVER_FALLBACK,
-          published: true,
-          uid: adminSession.uid,
-        });
-        setAlbums((prev) => [created, ...prev]);
-        return created.id;
+  // Populate Photo Studio picker with photos from the active album or all published albums
+  useEffect(() => {
+    if (route.view !== 'studio') return;
+    if (activeAlbum && activeAlbum.photos.length > 0) {
+      setStudioPhotos(activeAlbum.photos);
+      return;
+    }
+    if (albums.length === 0) {
+      setStudioPhotos([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all(albums.map((a) => fetchPublicAlbum(a.slug).catch(() => null))).then((details) => {
+      if (cancelled) return;
+      const merged: Photo[] = [];
+      for (const d of details) {
+        if (d) merged.push(...d.photos);
       }
-      const next = createAlbumRecord(albums, name, DEFAULT_COVER_FALLBACK, undefined, true);
-      persistLocalAlbums(next);
-      return next[0].id;
-    },
-    [adminSession.uid, albums, dataMode, persistLocalAlbums]
-  );
+      setStudioPhotos(merged);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [route.view, activeAlbum, albums]);
 
-  const handleRenameAlbum = useCallback(
-    async (albumId: string, newName: string) => {
-      if (dataMode === 'cloud') {
-        await renameCloudAlbum(albumId, newName);
-        setAlbums((prev) => prev.map((a) => (a.id === albumId ? { ...a, name: newName } : a)));
-        return;
-      }
-      persistLocalAlbums(renameAlbumRecord(albums, albumId, newName));
-    },
-    [albums, dataMode, persistLocalAlbums]
-  );
+  const categoryPhotos = useMemo(() => {
+    if (!activeAlbum) return [];
+    return activeAlbum.photos.filter((p) => p.category === selectedCategory);
+  }, [activeAlbum, selectedCategory]);
 
-  const handleUpdateCoverFile = useCallback(
-    async (albumId: string, file: File) => {
-      if (dataMode === 'cloud') {
-        const target = albums.find((a) => a.id === albumId);
-        const { coverUrl, coverStoragePath } = await uploadCloudAlbumCover(
-          albumId,
-          file,
-          target?.coverStoragePath
-        );
-        setAlbums((prev) =>
-          prev.map((a) => (a.id === albumId ? { ...a, coverUrl, coverStoragePath } : a))
-        );
-        return;
-      }
-      const dataUrl = await fileToCompactDataUrl(file, 960, 0.84);
-      persistLocalAlbums(updateAlbumCoverRecord(albums, albumId, dataUrl));
-    },
-    [albums, dataMode, persistLocalAlbums]
-  );
+  const handlePrevPhoto = useCallback(() => {
+    if (categoryPhotos.length === 0) return;
+    setLightboxIndex((prev) =>
+      prev === null ? null : (prev - 1 + categoryPhotos.length) % categoryPhotos.length
+    );
+  }, [categoryPhotos.length]);
 
-  const handleUpdateCoverUrl = useCallback(
-    async (albumId: string, url: string) => {
-      if (dataMode === 'cloud') {
-        await setCloudAlbumCoverFromUrl(albumId, url);
-        setAlbums((prev) => prev.map((a) => (a.id === albumId ? { ...a, coverUrl: url } : a)));
-        return;
-      }
-      persistLocalAlbums(updateAlbumCoverRecord(albums, albumId, url));
-    },
-    [albums, dataMode, persistLocalAlbums]
-  );
+  const handleNextPhoto = useCallback(() => {
+    if (categoryPhotos.length === 0) return;
+    setLightboxIndex((prev) => (prev === null ? null : (prev + 1) % categoryPhotos.length));
+  }, [categoryPhotos.length]);
 
-  const handleSetCoverFromPhoto = useCallback(
-    async (albumId: string, photo: PhotoItem) => {
-      await handleUpdateCoverUrl(albumId, photo.originalUrl);
-    },
-    [handleUpdateCoverUrl]
-  );
-
-  const handleDeleteAlbum = useCallback(
-    async (album: Album) => {
-      if (dataMode === 'cloud') {
-        await deleteCloudAlbum(album);
-        setAlbums((prev) => prev.filter((a) => a.id !== album.id));
-      } else {
-        persistLocalAlbums(deleteAlbumRecord(albums, album.id));
-      }
-      setSelectedAlbumId((prevId) => (prevId === album.id ? null : prevId));
-    },
-    [albums, dataMode, persistLocalAlbums]
-  );
-
-  const resolveTargetAlbumId = useCallback(
-    (fallbackAlbumId: string, nameOrUrl: string, autoSortByNumber: boolean): string => {
-      if (!autoSortByNumber) return fallbackAlbumId;
-      const detected = detectAlbumIdFromPhotoName(nameOrUrl);
-      if (detected && albums.some((a) => a.id === detected)) {
-        return detected;
-      }
-      return fallbackAlbumId;
-    },
-    [albums]
-  );
-
-  const handleUploadPhotos = useCallback(
-    async (
-      album: Album,
-      category: PhotoCategory,
-      files: File[],
-      autoSortByNumber: boolean,
-      onProgress: (message: string) => void
-    ): Promise<{ count: number; dayOne: number; zeroth: number }> => {
-      const grouped = new Map<string, File[]>();
-      let dayOne = 0;
-      let zeroth = 0;
-
-      for (const file of files) {
-        const targetId = resolveTargetAlbumId(album.id, file.name, autoSortByNumber);
-        if (autoSortByNumber && targetId === DAY_ONE_ALBUM_ID) dayOne += 1;
-        if (autoSortByNumber && targetId === ZEROTH_ALBUM_ID) zeroth += 1;
-        const list = grouped.get(targetId) ?? [];
-        list.push(file);
-        grouped.set(targetId, list);
-      }
-
-      if (dataMode === 'cloud') {
-        let totalUploaded = 0;
-        const updatedMap = new Map<string, PhotoItem[]>();
-        const newCovers = new Map<string, string>();
-
-        for (const [targetId, targetFiles] of grouped.entries()) {
-          const targetAlbum = albums.find((a) => a.id === targetId) ?? album;
-          const uploaded = await uploadCloudPhotos({
-            albumId: targetId,
-            category,
-            files: targetFiles,
-            published: true,
-            uid: adminSession.uid,
-            onProgress: (current, total, filename) => {
-              onProgress(`uploading ${current} of ${total} to "${targetAlbum.name}": ${filename}...`);
-            },
-          });
-          totalUploaded += uploaded.length;
-          updatedMap.set(targetId, uploaded);
-
-          if (uploaded[0] && PLACEHOLDER_COVERS.has(targetAlbum.coverUrl)) {
-            await setCloudAlbumCoverFromUrl(targetId, uploaded[0].originalUrl);
-            newCovers.set(targetId, uploaded[0].originalUrl);
-          }
-        }
-
-        setAlbums((prev) =>
-          prev.map((a) => {
-            const added = updatedMap.get(a.id);
-            if (!added) return a;
-            const nextPhotos = [...added, ...a.photos];
-            return {
-              ...a,
-              coverUrl: newCovers.get(a.id) ?? a.coverUrl,
-              photos: nextPhotos,
-              digicamCount: nextPhotos.filter((p) => p.category === 'DIGICAM').length,
-              phoneCount: nextPhotos.filter((p) => p.category === 'PHONE').length,
-            };
-          })
-        );
-
-        return { count: totalUploaded, dayOne, zeroth };
-      }
-
-      // Browser fallback mode when Firebase rules aren't deployed yet
-      let nextAlbums = [...albums];
-      let totalAdded = 0;
-      for (const [targetId, targetFiles] of grouped.entries()) {
-        const addedItems: PhotoItem[] = [];
-        for (let i = 0; i < targetFiles.length; i += 1) {
-          const file = targetFiles[i];
-          onProgress(`adding ${i + 1} of ${targetFiles.length}: ${file.name}...`);
-          const dataUrl = await fileToCompactDataUrl(file);
-          addedItems.push({
-            id: generateId(category.toLowerCase()),
-            albumId: targetId,
-            category,
-            title: stripFileExtension(file.name).slice(0, 120),
-            thumbnailUrl: dataUrl,
-            originalUrl: dataUrl,
-            published: true,
-            createdAt: new Date().toISOString(),
-          });
-          totalAdded += 1;
-        }
-        nextAlbums = addPhotosToAlbumRecord(nextAlbums, targetId, addedItems);
-        const currentTarget = nextAlbums.find((a) => a.id === targetId);
-        if (currentTarget && addedItems[0] && PLACEHOLDER_COVERS.has(currentTarget.coverUrl)) {
-          nextAlbums = updateAlbumCoverRecord(nextAlbums, targetId, addedItems[0].originalUrl);
-        }
-      }
-
-      persistLocalAlbums(nextAlbums);
-      return { count: totalAdded, dayOne, zeroth };
-    },
-    [adminSession.uid, albums, dataMode, persistLocalAlbums, resolveTargetAlbumId]
-  );
-
-  const handleAddPhotoUrls = useCallback(
-    async (
-      album: Album,
-      category: PhotoCategory,
-      urls: string[],
-      autoSortByNumber: boolean
-    ): Promise<{ count: number; dayOne: number; zeroth: number }> => {
-      const grouped = new Map<string, string[]>();
-      let dayOne = 0;
-      let zeroth = 0;
-
-      for (const url of urls) {
-        const targetId = resolveTargetAlbumId(album.id, url, autoSortByNumber);
-        if (autoSortByNumber && targetId === DAY_ONE_ALBUM_ID) dayOne += 1;
-        if (autoSortByNumber && targetId === ZEROTH_ALBUM_ID) zeroth += 1;
-        const list = grouped.get(targetId) ?? [];
-        list.push(url);
-        grouped.set(targetId, list);
-      }
-
-      if (dataMode === 'cloud') {
-        let totalAdded = 0;
-        const updatedMap = new Map<string, PhotoItem[]>();
-        const newCovers = new Map<string, string>();
-
-        for (const [targetId, targetUrls] of grouped.entries()) {
-          const targetAlbum = albums.find((a) => a.id === targetId) ?? album;
-          const added = await addCloudPhotoUrls({
-            albumId: targetId,
-            category,
-            items: targetUrls.map((url, idx) => ({
-              url,
-              title: titleFromImageUrl(url, idx),
-            })),
-            published: true,
-            uid: adminSession.uid,
-          });
-          totalAdded += added.length;
-          updatedMap.set(targetId, added);
-
-          if (added[0] && PLACEHOLDER_COVERS.has(targetAlbum.coverUrl)) {
-            await setCloudAlbumCoverFromUrl(targetId, added[0].originalUrl);
-            newCovers.set(targetId, added[0].originalUrl);
-          }
-        }
-
-        setAlbums((prev) =>
-          prev.map((a) => {
-            const added = updatedMap.get(a.id);
-            if (!added) return a;
-            const nextPhotos = [...added, ...a.photos];
-            return {
-              ...a,
-              coverUrl: newCovers.get(a.id) ?? a.coverUrl,
-              photos: nextPhotos,
-              digicamCount: nextPhotos.filter((p) => p.category === 'DIGICAM').length,
-              phoneCount: nextPhotos.filter((p) => p.category === 'PHONE').length,
-            };
-          })
-        );
-
-        return { count: totalAdded, dayOne, zeroth };
-      }
-
-      let nextAlbums = [...albums];
-      let totalAdded = 0;
-      for (const [targetId, targetUrls] of grouped.entries()) {
-        const addedItems = targetUrls.map((url, idx) =>
-          createPhotoFromUrl(targetId, category, url, { published: true, index: idx })
-        );
-        totalAdded += addedItems.length;
-        nextAlbums = addPhotosToAlbumRecord(nextAlbums, targetId, addedItems);
-        const currentTarget = nextAlbums.find((a) => a.id === targetId);
-        if (currentTarget && addedItems[0] && PLACEHOLDER_COVERS.has(currentTarget.coverUrl)) {
-          nextAlbums = updateAlbumCoverRecord(nextAlbums, targetId, addedItems[0].originalUrl);
-        }
-      }
-
-      persistLocalAlbums(nextAlbums);
-      return { count: totalAdded, dayOne, zeroth };
-    },
-    [adminSession.uid, albums, dataMode, persistLocalAlbums, resolveTargetAlbumId]
-  );
-
-  const handleDeletePhoto = useCallback(
-    async (albumId: string, photo: PhotoItem) => {
-      if (dataMode === 'cloud') {
-        await deleteCloudPhoto(albumId, photo);
-        setAlbums((prev) =>
-          prev.map((a) => {
-            if (a.id !== albumId) return a;
-            const nextPhotos = a.photos.filter((p) => p.id !== photo.id);
-            return {
-              ...a,
-              photos: nextPhotos,
-              digicamCount: nextPhotos.filter((p) => p.category === 'DIGICAM').length,
-              phoneCount: nextPhotos.filter((p) => p.category === 'PHONE').length,
-            };
-          })
-        );
-        return;
-      }
-      persistLocalAlbums(deletePhotoFromAlbumRecord(albums, albumId, photo.id));
-    },
-    [albums, dataMode, persistLocalAlbums]
-  );
-
-  const handleMigrateLocalArchive = useCallback(
-    async (onProgress: (message: string) => void): Promise<string> => {
-      const result = await migrateLocalAlbumsToCloud({
-        albums: localArchiveCandidate,
-        uid: adminSession.uid,
-        onProgress,
-      });
-      await refreshAlbums(true);
-      return `synced ${result.migratedAlbums} album(s) and ${result.migratedPhotos} photo(s) to firebase (${result.skippedAlbums} already existed).`;
-    },
-    [adminSession.uid, localArchiveCandidate, refreshAlbums]
-  );
+  const bottomPad = spotifyEmbedUrl ? 'pb-28' : 'pb-14';
+  const petBottomOffset = spotifyEmbedUrl ? 'bottom-24' : 'bottom-4';
+  const isHome = route.view === 'home';
+  const isAdmin = route.view === 'admin';
+  const overlayScope: Exclude<StudioScope, 'global'> | null =
+    route.view === 'home'
+      ? 'home'
+      : route.view === 'gallery' || route.view === 'album'
+        ? 'gallery'
+        : route.view === 'diary'
+          ? 'diary'
+          : route.view === 'messages'
+            ? 'messages'
+            : null;
 
   return (
-    <div className="min-h-screen text-[#5c498c]">
-      {view === 'home' && (
-        <HomeView
-          settings={siteSettings}
-          albums={visibleAlbums}
-          onOpenAlbum={handleOpenAlbum}
-          onOpenAdmin={() => handleNavigate('admin')}
+    <div
+      className={`min-h-screen text-[#023e8a] ${
+        !isAdmin ? `sugumwah-site-root ${isHome ? 'sugumwah-desk' : 'bg-[#f2fbfe]'} ${bottomPad}` : 'bg-[#f2fbfe]'
+      }`}
+    >
+      {isAdmin ? (
+        <Admin
+          hasSpotifyBar={Boolean(spotifyEmbedUrl)}
+          onNavigateHome={() => {
+            void loadArchive();
+            void loadStudio();
+            navigate('/');
+          }}
+          onOpenPublishedAlbum={(slug) => {
+            void loadArchive();
+            void loadStudio();
+            navigate(`/album/${encodeURIComponent(slug)}`);
+          }}
+          onArchiveChanged={() => {
+            void loadArchive();
+          }}
+          onStudioChanged={() => {
+            void loadStudio();
+          }}
         />
+      ) : (
+        <>
+      {/* Clean 3-Zone Top Bar */}
+      <header className="relative z-10 border-b-2 border-[#023e8a] bg-[#f2fbfe]/92 px-4 py-3 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 sm:gap-8">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/');
+            }}
+            className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight lowercase text-[#023e8a] hover:underline"
+          >
+            sugumwah
+          </a>
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-4 text-xs sm:gap-6"
+          >
+            <a
+              href="/gallery"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/gallery');
+              }}
+              className={`shrink-0 whitespace-nowrap underline-offset-4 hover:underline ${
+                route.view === 'gallery' || route.view === 'album' || route.view === 'studio'
+                  ? 'font-semibold text-[#023e8a] underline'
+                  : 'text-[#023e8a]/70'
+              }`}
+            >
+              Gallery
+            </a>
+            <a
+              href="/diary"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/diary');
+              }}
+              className={`shrink-0 whitespace-nowrap underline-offset-4 hover:underline ${
+                route.view === 'diary'
+                  ? 'font-semibold text-[#023e8a] underline'
+                  : 'text-[#023e8a]/70'
+              }`}
+            >
+              Diary
+            </a>
+            <a
+              href="/messages"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/messages');
+              }}
+              className={`shrink-0 whitespace-nowrap underline-offset-4 hover:underline ${
+                route.view === 'messages'
+                  ? 'font-semibold text-[#023e8a] underline'
+                  : 'text-[#023e8a]/70'
+              }`}
+            >
+              Messaging
+            </a>
+          </nav>
+
+          <a
+            href="/admin"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/admin');
+            }}
+            className="shrink-0 whitespace-nowrap text-xs text-[#023e8a]/70 underline-offset-4 hover:text-[#023e8a] hover:underline"
+          >
+            admin
+          </a>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto max-w-5xl px-4 py-6 sm:py-10">
+        {/* ==================== HOMEPAGE (Asymmetric Personal Zine Layout) ==================== */}
+        {route.view === 'home' && (
+          <section className="flex min-h-[62vh] flex-col items-center justify-center pb-16">
+            <div className="w-full max-w-4xl">
+              <h1
+                className="max-w-2xl text-xl leading-relaxed font-bold text-[#023e8a] sm:text-3xl"
+                style={{ textWrap: 'balance' }}
+              >
+                &ldquo;A fraction of my multidimensional love fit into a 2d screen&rdquo;
+              </h1>
+
+              {/* Exactly THREE primary destinations */}
+              <div className="mt-9 grid grid-cols-1 gap-5 md:grid-cols-12">
+                <a
+                  href="/gallery"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/gallery');
+                  }}
+                  className="zine-card flex min-h-[220px] flex-col justify-between border-2 border-[#023e8a] bg-[#ffffff] p-5 text-left md:col-span-7"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <Camera className="h-6 w-6 text-[#00b4d8]" strokeWidth={1.8} />
+                      <h2 className="mt-4 text-xl font-bold text-[#023e8a]">
+                        Gallery
+                      </h2>
+                      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#023e8a]/80">
+                        Albums, digicam frames, phone snaps, and the photo studio.
+                      </p>
+                    </div>
+                    <span className="shrink-0 border border-[#023e8a] bg-[#ade8f4] px-2 py-1 text-[11px] font-semibold text-[#023e8a] tabular-nums">
+                      {loadingArchive
+                        ? 'loading...'
+                        : `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}`}
+                    </span>
+                  </div>
+                  {albums.length > 0 && (
+                    <div className="mt-5 flex items-center gap-2">
+                      {albums.slice(0, 4).map((album) => (
+                        <div
+                          key={album.id}
+                          className="h-12 w-16 shrink-0 overflow-hidden border border-[#023e8a] bg-[#ade8f4]/30"
+                        >
+                          <SafeImage
+                            src={album.coverUrl}
+                            alt={album.title}
+                            placeholderLabel={album.title}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </a>
+
+                <div className="flex flex-col gap-5 md:col-span-5">
+                  <a
+                    href="/diary"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/diary');
+                    }}
+                    className="zine-card flex items-start justify-between gap-4 border-2 border-[#023e8a] bg-[#f3e8ca] p-5 text-left"
+                  >
+                    <div>
+                      <BookOpen className="h-5 w-5 text-[#4a2d15]" strokeWidth={1.8} />
+                      <h2 className="mt-3 text-lg font-bold text-[#2b190b]">
+                        Diary
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[#5c4023]">
+                        Parchment pages in pixel ink.
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-pixel text-base text-[#5c4023]">
+                      Book &amp; Quill
+                    </span>
+                  </a>
+
+                  <a
+                    href="/messages"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/messages');
+                    }}
+                    className="zine-card flex items-start justify-between gap-4 border-2 border-[#023e8a] bg-[#ade8f4] p-5 text-left"
+                  >
+                    <div>
+                      <MessageCircle className="h-5 w-5 text-[#023e8a]" strokeWidth={1.8} />
+                      <h2 className="mt-3 text-lg font-bold text-[#023e8a]">
+                        Messaging
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[#023e8a]/85">
+                        A quiet room for sugupa and suguma.
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[11px] font-semibold text-[#023e8a]">
+                      private
+                    </span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ==================== GALLERY ==================== */}
+        {route.view === 'gallery' && (
+          <section>
+            <div className="mb-6 flex flex-col gap-3 border-b-2 border-[#023e8a] pb-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h1
+                  className="text-lg leading-snug font-bold text-[#023e8a] sm:text-2xl"
+                  style={{ textWrap: 'balance' }}
+                >
+                  &ldquo;photos stuck in the moments when time felt too fast&rdquo;
+                </h1>
+                <p className="mt-1.5 text-xs text-[#023e8a]/75 tabular-nums">
+                  {albums.length} published {albums.length === 1 ? 'album' : 'albums'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/studio')}
+                className="zine-card inline-flex shrink-0 items-center gap-2 border-2 border-[#023e8a] bg-[#ffffff] px-4 py-2 text-xs font-semibold text-[#023e8a]"
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                Photo Studio
+              </button>
+            </div>
+
+            {loadingArchive && <p className="text-xs text-[#023e8a]/75">loading archive...</p>}
+            {archiveError && (
+              <div className="border border-[#900] bg-[#fff5f5] p-3 text-xs text-[#900]">
+                {archiveError}
+              </div>
+            )}
+            {!loadingArchive && !archiveError && albums.length === 0 && (
+              <div className="border-2 border-[#023e8a] bg-[#fff] p-6 text-xs">
+                <p className="font-bold">no published albums yet.</p>
+                <p className="mt-2 text-[#023e8a]/80">
+                  open{' '}
+                  <a
+                    href="/admin"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/admin');
+                    }}
+                    className="underline"
+                  >
+                    /admin
+                  </a>{' '}
+                  to create albums, add image URLs, and configure Spotify.
+                </p>
+              </div>
+            )}
+            {!loadingArchive && !archiveError && albums.length > 0 && (
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
+                {albums.map((album) => (
+                  <a
+                    key={album.id}
+                    href={`/album/${encodeURIComponent(album.slug)}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate(`/album/${encodeURIComponent(album.slug)}`);
+                    }}
+                    className="group block border-2 border-[#023e8a] bg-[#fff] p-2 hover:bg-[#d8f5fc]"
+                  >
+                    <div className="aspect-[4/3] w-full overflow-hidden border border-[#023e8a]/40 bg-[#ade8f4]/30">
+                      <SafeImage
+                        src={album.coverUrl}
+                        alt={album.title}
+                        placeholderLabel={album.title}
+                        className="h-full w-full object-cover transition-opacity group-hover:opacity-90"
+                      />
+                    </div>
+                    <div className="mt-2 flex items-baseline justify-between gap-2 text-xs">
+                      <span className="truncate font-bold">{album.title}</span>
+                      <span className="shrink-0 text-[#023e8a]/75 tabular-nums">{album.photoCount}</span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ==================== ALBUM DETAIL ==================== */}
+        {route.view === 'album' && (
+          <section>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <a
+                href="/gallery"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/gallery');
+                }}
+                className="inline-block border-2 border-[#023e8a] bg-[#fff] px-2.5 py-1 text-xs text-[#023e8a] hover:bg-[#023e8a] hover:text-[#f2fbfe]"
+              >
+                &larr; back to gallery
+              </a>
+              <button
+                type="button"
+                onClick={() => navigate('/studio')}
+                className="inline-flex items-center gap-1.5 border-2 border-[#023e8a] bg-[#fff] px-3 py-1 text-xs text-[#023e8a] hover:bg-[#023e8a] hover:text-[#f2fbfe]"
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                Open Photo Studio
+              </button>
+            </div>
+
+            {loadingAlbum && <p className="text-xs text-[#023e8a]/75">loading album...</p>}
+            {albumError && (
+              <div className="border border-[#900] bg-[#fff5f5] p-3 text-xs text-[#900]">
+                {albumError}
+              </div>
+            )}
+
+            {!loadingAlbum && !albumError && activeAlbum && (
+              <>
+                <div className="mb-4 border-b-2 border-[#023e8a] pb-3">
+                  <h1 className="text-base font-bold text-[#023e8a]">{activeAlbum.title}</h1>
+                  <div className="mt-3 flex gap-2">
+                    {(['DIGICAM', 'PHONE'] as PhotoCategory[]).map((cat) => {
+                      const count =
+                        cat === 'DIGICAM' ? activeAlbum.digicamCount : activeAlbum.phoneCount;
+                      const active = selectedCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory(cat);
+                            setLightboxIndex(null);
+                          }}
+                          className={`border-2 border-[#023e8a] px-3 py-1 text-xs tabular-nums ${
+                            active
+                              ? 'bg-[#023e8a] text-[#f2fbfe]'
+                              : 'bg-[#fff] text-[#023e8a] hover:bg-[#ade8f4]'
+                          }`}
+                        >
+                          {cat} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {categoryPhotos.length === 0 ? (
+                  <div className="border-2 border-[#023e8a]/50 bg-[#fff] p-4 text-xs text-[#023e8a]/75">
+                    no photos in {selectedCategory} yet.
+                  </div>
+                ) : (
+                  <div className="columns-1 gap-4 sm:columns-2 md:columns-3">
+                    {categoryPhotos.map((photo, idx) => (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        className="mb-4 block w-full break-inside-avoid border-2 border-[#023e8a] bg-[#fff] p-1 text-left hover:opacity-90"
+                        aria-label={`Open ${photo.category} photo ${idx + 1}`}
+                      >
+                        <SafeImage
+                          src={photo.imageUrl}
+                          alt={photo.caption || `${activeAlbum.title} ${photo.category} ${idx + 1}`}
+                          placeholderLabel="broken image url"
+                          className="block h-auto w-full"
+                        />
+                        {photo.caption && (
+                          <span className="block px-1 pt-1 text-[11px] text-[#023e8a]/80">
+                            {photo.caption}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* ==================== PHOTO STUDIO ==================== */}
+        {route.view === 'studio' && (
+          <PhotoStudio
+            galleryPhotos={studioPhotos}
+            onBack={() => navigate('/gallery')}
+          />
+        )}
+
+        {/* ==================== DIARY ==================== */}
+        {route.view === 'diary' && <Diary />}
+
+        {/* ==================== MESSAGING ==================== */}
+        {route.view === 'messages' && <Messenger />}
+      </main>
+
+      {/* Published Website Studio overlays (isolated from /admin and /studio tool) */}
+      {overlayScope && <SiteOverlays scope={overlayScope} configs={studioConfigs} />}
+
+      {/* ==================== ARLENE & TIKI (Homepage corners) ==================== */}
+      {isHome && (
+        <>
+          <PetCorner
+            name="Arlene"
+            src="/assets/aistudio/pixel_cat_32945147.png"
+            side="left"
+            bottomOffsetClass={petBottomOffset}
+            onClick={() => setPetPopup('Arlene')}
+          />
+          <PetCorner
+            name="Tiki"
+            src="/assets/aistudio/pixel_dog_5996eda2.png"
+            side="right"
+            bottomOffsetClass={petBottomOffset}
+            onClick={() => setPetPopup('Tiki')}
+          />
+        </>
       )}
 
-      {view === 'album' && activeAlbum && (activeAlbum.published || adminSession.isAuthorizedAdmin) && (
-        <AlbumView
-          album={activeAlbum}
-          onBack={() => handleNavigate('home')}
-          onOpenAdmin={() => handleNavigate('admin')}
-          onOpenPhoto={handleOpenPhoto}
-        />
+      {/* Exact popup message when Arlene or Tiki is clicked */}
+      {petPopup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#023e8a]/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={petPopup}
+          onClick={() => setPetPopup(null)}
+        >
+          <div
+            className="pet-popup relative flex w-full max-w-sm flex-col items-center border-2 border-[#023e8a] bg-[#f2fbfe] p-6 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPetPopup(null)}
+              aria-label="Close popup"
+              className="absolute top-2.5 right-2.5 p-1 text-[#023e8a]/70 hover:text-[#023e8a]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={
+                petPopup === 'Arlene'
+                  ? '/assets/aistudio/pixel_cat_32945147.png'
+                  : '/assets/aistudio/pixel_dog_5996eda2.png'
+              }
+              alt={petPopup}
+              className="pixelated h-24 w-24 object-contain"
+            />
+            <p className="mt-3 text-[11px] text-[#023e8a]/75">
+              {petPopup === 'Arlene' ? "Arlene, sugupa's cat" : "Tiki, suguma's dog"}
+            </p>
+            <p className="font-pixel mt-2 text-2xl leading-snug text-[#023e8a] sm:text-3xl">
+              {petPopup === 'Arlene'
+                ? 'Im dead but yk whats immortal? The never ending love they emit'
+                : 'Ab momos kiske liye bnege?'}
+            </p>
+          </div>
+        </div>
       )}
 
-      {view === 'album' && (!activeAlbum || (!activeAlbum.published && !adminSession.isAuthorizedAdmin)) && (
-        <HomeView
-          settings={siteSettings}
-          albums={visibleAlbums}
-          onOpenAlbum={handleOpenAlbum}
-          onOpenAdmin={() => handleNavigate('admin')}
-        />
-      )}
-
-      {view === 'admin' && !adminSession.isAuthorizedAdmin && (
-        <AdminLoginView
-          session={adminSession}
-          onGoogleSignIn={handleGoogleSignIn}
-          onSignOut={handleSignOut}
-          onCancel={() => handleNavigate('home')}
-        />
-      )}
-
-      {view === 'admin' && adminSession.isAuthorizedAdmin && (
-        <AdminDashboardView
-          adminEmail={adminSession.email}
-          albums={albums}
-          siteSettings={siteSettings}
-          dataMode={dataMode}
-          cloudNotice={cloudNotice}
-          hasLocalArchiveToMigrate={localArchiveCandidate.length > 0}
-          onSaveSiteSettings={handleSaveSiteSettings}
-          onCreateAlbum={handleCreateAlbum}
-          onRenameAlbum={handleRenameAlbum}
-          onUpdateCoverFile={handleUpdateCoverFile}
-          onUpdateCoverUrl={handleUpdateCoverUrl}
-          onSetCoverFromPhoto={handleSetCoverFromPhoto}
-          onDeleteAlbum={handleDeleteAlbum}
-          onUploadPhotos={handleUploadPhotos}
-          onAddPhotoUrls={handleAddPhotoUrls}
-          onDeletePhoto={handleDeletePhoto}
-          onMigrateLocalArchive={handleMigrateLocalArchive}
-          onViewAlbumPublic={handleOpenAlbum}
-          onBackHome={() => handleNavigate('home')}
-          onSignOut={handleSignOut}
-        />
-      )}
-
-      {lightbox && (
+      {lightboxIndex !== null && categoryPhotos.length > 0 && (
         <Lightbox
-          albumName={lightbox.albumName}
-          category={lightbox.categoryLabel}
-          photos={lightbox.photos}
-          currentIndex={lightbox.index}
-          onChangeIndex={(nextIndex) =>
-            setLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
-          }
-          onClose={() => setLightbox(null)}
+          photos={categoryPhotos}
+          index={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          onPrev={handlePrevPhoto}
+          onNext={handleNextPhoto}
         />
       )}
+        </>
+      )}
+
+      {/* Persistent Spotify Music Player (stays mounted across ALL routes including /admin) */}
+      <SpotifyPlayerBar key="persistent-spotify-bar" embedUrl={spotifyEmbedUrl} />
     </div>
   );
 }
