@@ -240,25 +240,10 @@ export default function PublicPagePreview({
         </div>
       )}
 
-      {/* Render the real Spotify embed in the preview, matching App.tsx.
-          The editor canvas clips/scales this fixed bar as part of the simulated viewport. */}
-      {spotifyEmbedUrl && isSafeHttpUrl(spotifyEmbedUrl) && (
-        <div
-          className="fixed right-0 bottom-0 left-0 z-40 border-t-2 border-[#023e8a] bg-[#ade8f4] px-2 py-1.5"
-          aria-label="Spotify playlist player preview"
-        >
-          <div className="mx-auto max-w-5xl">
-            <iframe
-              title="Sugumwah Spotify Playlist Preview"
-              src={spotifyEmbedUrl}
-              width="100%"
-              height="80"
-              frameBorder="0"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              className="block w-full bg-[#023e8a]"
-            />
-          </div>
+      {/* Persistent Spotify bar indicator inside preview */}
+      {spotifyEmbedUrl && (
+        <div className="border-t-2 border-[#023e8a] bg-[#ade8f4]/80 px-4 py-2 text-xs font-semibold text-[#023e8a]">
+          Spotify playlist bar stays docked here
         </div>
       )}
     </div>
