@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "sugumwah-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "9447b2d0-9705-4bc4-8925-03f6d4c1a9a9"
 
 # Set secrets via CLI (never commit values here):
 #   npx wrangler secret put ADMIN_PASSWORD
